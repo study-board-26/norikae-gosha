@@ -100,6 +100,9 @@ table.pos th{color:var(--sub);font-weight:700;white-space:nowrap}
 .transfer{display:flex;align-items:center;gap:8px;margin:0 0 12px;padding:0 6px;font-size:12.5px;color:var(--sub)}
 .transfer::before{content:"";flex:0 0 2px;height:22px;background:var(--line);margin-left:16px}
 .warnline{font-size:12.5px;color:var(--warn);background:var(--warnbg);border-radius:8px;padding:8px 10px;margin:8px 0 0}
+.big2{display:inline-block;font-size:21px;font-weight:800;letter-spacing:-.01em;margin:4px 14px 2px 0}
+.kmchip{display:inline-block;font-size:12.5px;color:var(--muted);background:var(--chipbg,rgba(127,127,127,.12));border-radius:999px;padding:2px 10px;vertical-align:2px}
+.fareline{font-size:12px;color:var(--muted);margin-top:6px;line-height:1.6}
 .sum{background:var(--card);border:1px solid var(--line);border-radius:var(--radius);padding:12px 16px;margin-bottom:14px;font-size:13.5px;box-shadow:var(--shadow)}
 .sum b{font-size:15px}
 footer{margin-top:26px;font-size:12px;color:var(--sub)}
@@ -154,6 +157,8 @@ footer a{color:var(--accent)}
       <label class="lab" for="rt">経路の選び方</label>
       <select id="rt">
         <option value="transfer">乗換が少ない経路</option>
+        <option value="time">所要時間が短い経路</option>
+        <option value="fare">運賃がいちばん安い経路</option>
         <option value="stops">停車駅が少ない経路</option>
       </select>
     </div>
@@ -169,6 +174,8 @@ footer a{color:var(--accent)}
   <ul>
     <li>号車は各駅ホームの階段・エスカレーター・エレベーターや改札の位置から求めた<b>目安</b>です。工事・ダイヤ改正・編成変更で変わることがあります。</li>
     <li>号車は「乗換先ホームへの最短経路」ではなく「乗換に使う改札・階段に近い位置」を示す場合があります。駅の案内表示もあわせてご確認ください。</li>
+    <li><b>運賃</b>はICカード・おとなの目安です。JR東日本は2026年3月14日改定の幹線運賃表、東京メトロ・都営地下鉄は現行のIC運賃（メトロ⇔都営の乗継割引70円を適用）、東武・つくばエクスプレス・りんかい線は対キロ区間制の運賃表によります。東京〜西船橋などの<b>特定区間運賃</b>や、綾瀬〜北千住のような事業者特例は反映していません。</li>
+    <li><b>所要時間</b>は「営業キロ ÷ 路線ごとの表定速度 ＋ 乗換の歩き ＋ 日中の平均待ち時間（運転間隔の半分）」で求めた目安です。実際のダイヤや列車種別（快速・急行など）で前後します。正確な時刻は乗換案内アプリでご確認ください。</li>
     <li>15両編成（常磐線快速・総武快速線）や8両編成（武蔵野線直通の京葉線）では号車がずれます。</li>
     <li>都営浅草線は乗り入れ各社で号車の付け方が違うため、「進行方向の先頭から◯両目」で案内します。</li>
     <li><b>「推定」バッジ</b>が付く駅は、号車単位の実測データが公表されていないため、駅構造（改札・橋上駅舎・跨線橋の位置とホーム有効長）から割り出した推定値です。1〜2両ずれることがあります。主に東武アーバンパークラインの小駅、つくばエクスプレスの青井・六町です。</li>
@@ -1351,6 +1358,71 @@ const LINES = {
   }
 };
 
+
+/* ===================== 駅間の営業キロ（km）・路線諸元・運賃表 ===================== */
+/* KM[路線キー][i] = stations[i] 〜 stations[i+1] の営業キロ */
+const KM = {
+  keiyo: [1.2,1.6,1.7,2.9,3.2,2.1,3.4,2.1,1.8,2.4,1.9,2.9,2.4,2,6.5,4.9],
+  musashino: [1.7,2.2,3.5,5.6,2.7,4,3.1,5,2,1.9,3.7,3.8,4.3,2.8,1.9,1.6,1.5,2.1,2,2.1,4.1,2.4,1.9,3,2.9],
+  jobanRapid: [3.6,2.2,1.2,2.2,1.8,10.5,10.3,3.9,2.7,3.4],
+  jobanLocal: [2.2,1.9,3.9,2.1,1.3,1.6,1.3,2.5,2,2.3,2.1,2.7,3.4],
+  chiyoda: [1,1.2,.9,1.4,1.1,.8,.8,.8,.7,.7,1.3,1.2,1.2,1,.9,1.7,2.6,2.6,2.1],
+  tozai: [2,1.9,1.7,1.2,1.2,.7,1,1,.8,.5,1.8,1.1,.9,1.2,2.7,1.2,1.9,1.2,1.5,1.3,2.1,1.9],
+  hibiya: [1,1.5,1.7,1.5,.5,.8,1.2,.4,.4,.6,1,.5,.9,.6,.9,1,.5,1.2,1.2,.8,2.1],
+  nodaN: [1.2,1,1.8,1.6,2.9,2.4,1.3,1.9,1.1,2.6,2.8,2.3,2.2,1.5,1.1,.9,2.3,2.3,1.9,1.7,1.6,1.3,2.2],
+  nodaS: [2.8,1.3,.9,2.2,1.7,1.4,1.9,2.5,2.4,1.2,1.4],
+  marunouchi: [1.8,1.2,1.8,.8,.8,.8,.9,.6,1.1,1,.7,.9,1.3,1,.9,.7,.3,.8,1.1,1.1,1,.9,.9,1.5],
+  marunouchiB: [1.3,.6,1.3],
+  ginza: [.8,.7,.7,.5,.6,1.1,.7,.6,.7,.7,.9,.8,.6,.9,1.2,.7,.8,1.3],
+  yurakucho: [2.2,1.4,1.8,1.4,1.5,1,1,1.2,.9,1.1,1.3,1.6,1.1,.9,.9,.9,1,.5,.7,1.3,1.4,1.7,1.5],
+  hanzomon: [1.3,.7,1.4,1,1.6,.4,1.7,.7,1.3,1.7,1.9,1,1.8],
+  namboku: [1.3,1,1.3,1.2,.9,.9,1.3,1,1.1,1.4,1.3,.9,1.4,1.4,1,1.2,1.6,1.1],
+  asakusa: [.8,.7,.9,.7,.7,.7,.8,.8,.8,.9,1,1.5,1.1,1.4,.7,1.6,1.1,.9,1.2],
+  mita: [.8,.7,1,.8,1.2,.9,1.1,.9,1.2,.9,1,1.4,.9,1,1.4,.7,1,1.4,.9,.9,1.1,.7,.6,1.7,1,1.3],
+  shinjukuline: [2.8,1.5,1.7,1.7,1.7,1.2,.7,1,.9,.8,.8,.6,.8,.8,.9,.6,1.3,1.1,1.5,.8],
+  oedo: [1.4,1.5,.9,1.6,1.6,1.3,.8,1,1.2,.8,.8,.6,1.5,1.2,1.3,1.1,.8,1.3,.9,.9,1.5,.8,1.4,1.2,.6,1,1.2,1,.8,1.1,.8,1,1,1,.6,1,1.4],
+  chuorapid: [1.3,1.3,4,3.7,4.4,1.4,1.2,1.4,1.9,1.9,1.6,1.6,1.7,1.7,2.3,1.4,1.7,3,3.3,2.3,4.3,2.4,3.3],
+  sobuslow: [1.4,1.9,2.7,1.6,2,2.9,1.7,1.8,2.6,1.6,1.6,2,2.6,2.8,1.8,1.9,1.5,3.3,.8,1.1,.9,.9,.9,1.5,.8,1.3,.7,1,.7,1.4,1.1,1.9,1.4,1.2,1.4,1.9,1.9,1.6],
+  yamanote: [1.1,1.2,1.5,1.3,.9,2,.9,1.2,1.5,1.6,1.2,1.5,.7,1.3,1.4,.9,1.2,1.8,1.1,.7,1.6,.8,.5,1.1,1.1,.6,1,.7,1.3],
+  keihintohoku: [1.6,1.1,1.6,1.8,1.7,2.8,1.9,2,2.6,1.8,1.5,1.1,1.7,.8,.5,1.1,1.1,.6,1,.7,1.3,.8,1.1,1.2,1.5,1.3,.9,2.4,2.2,3,3.8,3.5,3.1,2.2,1.8,2,1,.8,1.2,2.1,2.4,1.6,3,1.9,2.5,3.6],
+  saikyo: [4.2,4.3,2.5,2.6,3.7,1.8,1.1,1.6,1.7,1.2,2.4,1.4,1.3,2.4,1.6,1.5,2,1.7,1.8,4.8,3.4,1.6,3.6,3.6,6.4,16.6],
+  soburapid: [3.4,9.2,3.5,7.8,5.4,5.2,2.8,1,1.1,1.9,4.9,3.6,6.4,2.7,8.5,3,4.9,4.3,5.6],
+  rinkai: [1.7,1.6,1.1,2.9,1.4,1.3,2.2],
+  fukutoshin: [2.2,1.4,1.8,1.4,1.5,1,1,1.2,1.8,1.5,.9,1.1,1.1,1.1,1],
+  tx: [1.6,1.5,1.4,1.1,1.9,1.5,4,4.7,4.4,2.2,2.2],
+  tobuskytree: [.8,1.3,.8,1,1.1,.7,1.1,1.1,1.1,1.2,.8,2.1,2.5,1.6,1.6,1.3,1.4,1,1.5,1.6,3.8,5.5,5.7,6.7]
+};
+
+/* op=運賃の事業者 / kmh=表定速度（停車時間込み） / hw=日中の平均運転間隔（分） */
+const LINEMETA = {
+  keiyo:{op:'jr',kmh:48,hw:8}, musashino:{op:'jr',kmh:45,hw:11}, jobanRapid:{op:'jr',kmh:55,hw:8}, jobanLocal:{op:'jr',kmh:38,hw:7},
+  chiyoda:{op:'metro',kmh:32,hw:5}, tozai:{op:'metro',kmh:34,hw:4}, hibiya:{op:'metro',kmh:29,hw:5},
+  nodaN:{op:'tobu',kmh:36,hw:11}, nodaS:{op:'tobu',kmh:34,hw:11},
+  marunouchi:{op:'metro',kmh:28,hw:4}, marunouchiB:{op:'metro',kmh:28,hw:8}, ginza:{op:'metro',kmh:25,hw:4},
+  yurakucho:{op:'metro',kmh:32,hw:5}, hanzomon:{op:'metro',kmh:31,hw:5}, namboku:{op:'metro',kmh:30,hw:6},
+  asakusa:{op:'toei',kmh:31,hw:5}, mita:{op:'toei',kmh:30,hw:6}, shinjukuline:{op:'toei',kmh:32,hw:6}, oedo:{op:'toei',kmh:28,hw:5},
+  chuorapid:{op:'jr',kmh:47,hw:4}, sobuslow:{op:'jr',kmh:33,hw:5}, yamanote:{op:'jr',kmh:34,hw:3},
+  keihintohoku:{op:'jr',kmh:37,hw:4}, saikyo:{op:'jr',kmh:42,hw:6}, soburapid:{op:'jr',kmh:58,hw:11},
+  rinkai:{op:'rinkai',kmh:40,hw:6}, fukutoshin:{op:'metro',kmh:34,hw:5}, tx:{op:'tx',kmh:52,hw:6}, tobuskytree:{op:'tobu',kmh:40,hw:5}
+};
+
+const OP_NAME = { jr:'JR東日本', metro:'東京メトロ', toei:'都営地下鉄', tobu:'東武鉄道', tx:'つくばエクスプレス', rinkai:'りんかい線' };
+
+/* IC運賃（おとな）。[上限km, 円] の昇順 */
+const FARE = {
+  jr:     [[3,155],[6,199],[10,209],[15,253],[20,341],[25,440],[30,528],[35,616],[40,715],[45,803],[50,902],[60,1034],[70,1221],[80,1408],[90,1595],[100,1782],[120,2090],[140,2420],[160,2750],[180,3190],[200,3520]],
+  metro:  [[6,178],[11,209],[19,252],[27,293],[40,324]],
+  toei:   [[4,178],[9,220],[15,272],[21,325],[27,377],[46,430]],
+  tobu:   [[4,157],[7,178],[10,209],[15,261],[20,324],[25,377],[30,429],[35,481],[40,534],[45,607],[50,670],[60,743],[70,827],[80,912],[90,995],[100,1089]],
+  tx:     [[3,180],[5,220],[7,270],[9,310],[11,360],[13,400],[15,450],[18,500],[21,560],[24,610],[27,670],[30,730],[33,780],[36,840],[39,890],[42,950],[45,1000],[48,1060],[51,1120],[54,1170],[57,1230],[59,1280]],
+  rinkai: [[3,210],[6,272],[9,335],[13,398]]
+};
+
+/* 乗換時間（分）と、初乗り運賃（最安経路の近似探索に使う） */
+const WALK = { through: 1, same: 4, named: 7 };
+const BASEFARE = { jr:155, metro:178, toei:178, tobu:157, tx:180, rinkai:210 };
+const PERKM = { jr:18, metro:12, toei:14, tobu:12, tx:22, rinkai:32 };
+
 /* 同一駅名以外の乗換・直通リンク（node形式 "lineKey|駅名"） */
 const EXTRA_EDGES = [
   // 西船橋の9〜12番線は武蔵野線・京葉線が共用（直通列車あり）
@@ -1465,14 +1537,19 @@ const NODE = (lk, st) => lk + '|' + st;
 const graph = {};          // node -> [{to, w, kind, note}]
 const stationLines = {};   // 駅名 -> [lineKey]
 
-function addEdge(a, b, w, kind, note) {
-  (graph[a] = graph[a] || []).push({ to: b, w, kind, note });
-  (graph[b] = graph[b] || []).push({ to: a, w, kind, note });
+function addEdge(a, b, w, kind, note, km, min) {
+  (graph[a] = graph[a] || []).push({ to: b, w, kind, note, km: km || 0, min: min || 0 });
+  (graph[b] = graph[b] || []).push({ to: a, w, kind, note, km: km || 0, min: min || 0 });
 }
 
 function isThrough(l1, l2) {
   return THROUGH_PAIRS.some(p => (p[0] === l1 && p[1] === l2));
 }
+
+const metaOf = lk => LINEMETA[lk] || { op: 'jr', kmh: 35, hw: 6 };
+function kmOf(lk, i) { const a = (KM[lk] || [])[i]; return a != null ? a : 1.2; }
+function rideMin(lk, km) { return Math.max(1, km / metaOf(lk).kmh * 60); }
+function lineOfNode(n) { return n.split('|')[0]; }
 
 function buildGraph() {
   for (const lk in LINES) {
@@ -1480,7 +1557,7 @@ function buildGraph() {
     sts.forEach((st, i) => {
       graph[NODE(lk, st)] = graph[NODE(lk, st)] || [];
       (stationLines[st] = stationLines[st] || []).push(lk);
-      if (i > 0) addEdge(NODE(lk, sts[i - 1]), NODE(lk, st), 1, 'ride');
+      if (i > 0) { const km = kmOf(lk, i - 1); addEdge(NODE(lk, sts[i - 1]), NODE(lk, st), 1, 'ride', '', km, rideMin(lk, km)); }
     });
   }
   // 同一駅名での乗換
@@ -1488,16 +1565,70 @@ function buildGraph() {
     const ls = [...new Set(stationLines[st])];
     for (let i = 0; i < ls.length; i++) for (let j = i + 1; j < ls.length; j++) {
       const th = isThrough(ls[i], ls[j]) || isThrough(ls[j], ls[i]);
-      addEdge(NODE(ls[i], st), NODE(ls[j], st), th ? 0.4 : 1, 'transfer', th ? '直通運転（同一ホーム）の場合あり' : '');
+      addEdge(NODE(ls[i], st), NODE(ls[j], st), th ? 0.4 : 1, 'transfer',
+        th ? '直通運転（同一ホーム）の場合あり' : '', 0, th ? WALK.through : WALK.same);
     }
   }
-  for (const e of EXTRA_EDGES) addEdge(e.a, e.b, 1, e.through ? 'ride' : 'transfer', e.note);
+  for (const e of EXTRA_EDGES) {
+    if (e.through) { const km = 1.5; addEdge(e.a, e.b, 1, 'ride', e.note, km, rideMin(lineOfNode(e.b), km)); }
+    else addEdge(e.a, e.b, 1, 'transfer', e.note, 0, WALK.named);
+  }
 }
 buildGraph();
 
+/* ===================== 運賃・所要時間 ===================== */
+function fareOf(op, km) {
+  const tb = FARE[op]; if (!tb) return 0;
+  const d = Math.max(1, Math.ceil(km - 0.0001));
+  for (const [lim, yen] of tb) if (d <= lim) return yen;
+  return tb[tb.length - 1][1];
+}
+/* パス（ノード列）から 所要時間・運賃・距離を求める */
+function statsOf(path) {
+  if (!path || path.length < 2) return { min: 0, fare: 0, km: 0, runs: [], transfers: 0 };
+  let min = 0, km = 0, transfers = 0;
+  const runs = [];           // 事業者ごとの連続乗車区間
+  let curOp = null, curKm = 0;
+  const pushRun = () => { if (curOp) runs.push({ op: curOp, km: curKm }); curOp = null; curKm = 0; };
+  // 最初の待ち時間
+  min += metaOf(lineOfNode(path[0])).hw / 2;
+  for (let i = 0; i < path.length - 1; i++) {
+    const e = (graph[path[i]] || []).find(x => x.to === path[i + 1]);
+    if (!e) continue;
+    const lk = lineOfNode(path[i + 1]);
+    if (e.kind === 'ride') {
+      min += e.min; km += e.km;
+      const op = metaOf(lk).op;
+      if (op !== curOp) { pushRun(); curOp = op; curKm = 0; }
+      curKm += e.km;
+    } else {
+      transfers++;
+      min += e.min + metaOf(lk).hw / 2;   // 徒歩＋待ち時間
+    }
+  }
+  pushRun();
+  let fare = runs.reduce((s, r) => s + fareOf(r.op, r.km), 0);
+  const ops = new Set(runs.map(r => r.op));
+  if (ops.has('metro') && ops.has('toei')) fare -= 70;   // 東京メトロ⇔都営 乗継割引
+  return { min: Math.round(min), fare: Math.round(fare), km: Math.round(km * 10) / 10, runs, transfers };
+}
+
 /* ===================== 経路探索 ===================== */
+/* mode 別のエッジコスト */
+function costFn(mode) {
+  if (mode === 'time') return (e, from) => e.kind === 'ride' ? e.min : e.min + metaOf(lineOfNode(e.to)).hw / 2;
+  if (mode === 'fare') return (e, from) => {
+    if (e.kind === 'ride') return (PERKM[metaOf(lineOfNode(e.to)).op] || 18) * e.km * 0.35 + 0.3;
+    const a = metaOf(lineOfNode(from)).op, b = metaOf(lineOfNode(e.to)).op;
+    return a === b ? 8 : (BASEFARE[b] || 180) * 0.8;
+  };
+  if (mode === 'km') return (e) => e.kind === 'ride' ? e.km : 2.5;
+  const TP = mode === 'stops' ? 1.2 : 6;
+  return (e) => e.kind === 'transfer' ? e.w * TP : e.w;
+}
+
 function dijkstra(starts, goals, mode) {
-  const TP = mode === 'stops' ? 1.2 : 6;   // 乗換ペナルティ
+  const cost = costFn(mode);
   const dist = {}, prev = {};
   const pq = [];
   const push = (n, d) => { pq.push([d, n]); let i = pq.length - 1; while (i > 0) { const p = (i - 1) >> 1; if (pq[p][0] <= pq[i][0]) break; [pq[p], pq[i]] = [pq[i], pq[p]]; i = p; } };
@@ -1510,8 +1641,7 @@ function dijkstra(starts, goals, mode) {
     if (d > (dist[n] ?? Infinity)) continue;
     if (goalSet.has(n)) { best = n; break; }
     for (const e of (graph[n] || [])) {
-      const w = e.kind === 'transfer' ? e.w * TP : e.w;
-      const nd = d + w;
+      const nd = d + cost(e, n);
       if (nd < (dist[e.to] ?? Infinity)) { dist[e.to] = nd; prev[e.to] = n; push(e.to, nd); }
     }
   }
@@ -1523,7 +1653,7 @@ function dijkstra(starts, goals, mode) {
 
 function nodesOf(station) { return (stationLines[station] || []).map(lk => NODE(lk, station)); }
 
-function findPath(waypoints, mode) {
+function pathBy(waypoints, mode) {
   let full = null;
   for (let i = 0; i < waypoints.length - 1; i++) {
     const seg = dijkstra(nodesOf(waypoints[i]), nodesOf(waypoints[i + 1]), mode);
@@ -1536,6 +1666,34 @@ function findPath(waypoints, mode) {
     }
   }
   return full;
+}
+
+/* 最短時間・最安は、複数の基準で出した候補を実際に採点して選ぶ */
+const CAND_MODES = ['transfer', 'stops', 'time', 'fare', 'km'];
+function findPath(waypoints, mode) {
+  if (mode !== 'time' && mode !== 'fare') return pathBy(waypoints, mode);
+  const seen = new Set(); const cands = [];
+  for (const m of CAND_MODES) {
+    const p = pathBy(waypoints, m); if (!p) continue;
+    const key = p.join('>'); if (seen.has(key)) continue; seen.add(key);
+    cands.push({ p, s: statsOf(p) });
+  }
+  if (!cands.length) return null;
+  cands.sort((a, b) => mode === 'time'
+    ? (a.s.min - b.s.min) || (a.s.fare - b.s.fare) || (a.s.transfers - b.s.transfers)
+    : (a.s.fare - b.s.fare) || (a.s.min - b.s.min) || (a.s.transfers - b.s.transfers));
+  return cands[0].p;
+}
+
+/* 1区間の距離と乗車時間 */
+function segStats(s) {
+  const L = LINES[s.line]; let km = 0;
+  const list = s.boardAt ? [s.boardAt, ...s.stations] : s.stations;
+  for (let i = 0; i < list.length - 1; i++) {
+    const a = L.stations.indexOf(list[i]), b = L.stations.indexOf(list[i + 1]);
+    km += (a >= 0 && b >= 0 && Math.abs(a - b) === 1) ? kmOf(s.line, Math.min(a, b)) : 1.5;
+  }
+  return { km: Math.round(km * 10) / 10, min: Math.round(rideMin(s.line, km)) };
 }
 
 /* パスを乗車区間に分割 */
@@ -1698,10 +1856,17 @@ function render(waypoints, mode, pref) {
   // サマリー
   const stops = segs.reduce((a, s) => a + s.stations.length - 1 + (s.boardAt ? 1 : 0), 0);
   const nThrough = segs.filter(s => s.through).length;
+  const st = statsOf(path);
   const sum = el('div', 'sum');
   sum.innerHTML = '<b>' + esc(waypoints.join(' → ')) + '</b><br>' +
+    '<span class="big2">約' + st.min + '分</span>' +
+    '<span class="big2">' + st.fare.toLocaleString() + '円</span>' +
+    '<span class="kmchip">' + st.km.toFixed(1) + 'km</span><br>' +
     '乗車 ' + segs.length + '区間 ／ 乗換 ' + (segs.length - 1 - nThrough) + '回' +
-    (nThrough ? '（＋同一ホーム ' + nThrough + '回）' : '') + ' ／ 停車 ' + stops + '駅';
+    (nThrough ? '（＋同一ホーム ' + nThrough + '回）' : '') + ' ／ 停車 ' + stops + '駅' +
+    '<div class="fareline">' + st.runs.map(r => esc(OP_NAME[r.op] || r.op) + ' ' + r.km.toFixed(1) + 'km ' + fareOf(r.op, r.km) + '円').join('＋') +
+    (st.runs.length > 1 && st.runs.some(r => r.op === 'metro') && st.runs.some(r => r.op === 'toei') ? '−乗継割引70円' : '') +
+    '（IC・おとな／待ち時間と乗換の歩きを含めた目安時間）</div>';
   out.appendChild(sum);
 
   segs.forEach((s, si) => {
@@ -1732,8 +1897,9 @@ function render(waypoints, mode, pref) {
     od.appendChild(el('span', null, to));
     inner.appendChild(od);
 
+    const ss = segStats(s);
     inner.appendChild(el('div', 'meta',
-      `${s.stations.length - 1 + (s.boardAt ? 1 : 0)}駅（${cars}両編成${through8 ? '／武蔵野線直通' : ''}）` +
+      `${s.stations.length - 1 + (s.boardAt ? 1 : 0)}駅・約${ss.min}分・${ss.km}km（${cars}両編成${through8 ? '／武蔵野線直通' : ''}）` +
       (nextLine ? ` ／ ${to}で ${LINES[nextLine].name} へ乗換` : ' ／ 到着')
     ));
 
