@@ -1636,11 +1636,11 @@ function fareOfRun(op, km, from, to) {
   // 綾瀬〜北千住は JR常磐線と千代田線の二重戸籍区間。この2駅間だけの乗車は JR の運賃
   if (op === 'metro' && ((from === '綾瀬' && to === '北千住') || (from === '北千住' && to === '綾瀬'))) {
     const jr = fareOf('jr', km);
-    if (jr < yen) { yen = jr; tok = '綾瀬〜北千住（JR運賃）'; }
+    if (jr < yen) { yen = jr; tok = '綾瀬〜北千住はJR運賃'; }
   }
   if (op === 'jr' && from && to) {
     for (const t of tokuteiPaths()) {
-      if (t.on.has(from) && t.on.has(to) && t.fare < yen) { yen = t.fare; tok = t.a + '〜' + t.b; }
+      if (t.on.has(from) && t.on.has(to) && t.fare < yen) { yen = t.fare; tok = '特定区間 ' + t.a + '〜' + t.b; }
     }
   }
   return { yen, tok };
@@ -1959,7 +1959,7 @@ function render(waypoints, mode, pref) {
     '<span class="kmchip">' + st.km.toFixed(1) + 'km</span><br>' +
     '乗車 ' + segs.length + '区間 ／ 乗換 ' + (segs.length - 1 - nThrough) + '回' +
     (nThrough ? '（＋同一ホーム ' + nThrough + '回）' : '') + ' ／ 停車 ' + stops + '駅' +
-    '<div class="fareline">' + st.runs.map(r => esc(OP_NAME[r.op] || r.op) + ' ' + r.km.toFixed(1) + 'km ' + r.yen + '円' + (r.tok ? '（特定区間 ' + esc(r.tok) + '）' : '')).join('＋') +
+    '<div class="fareline">' + st.runs.map(r => esc(OP_NAME[r.op] || r.op) + ' ' + r.km.toFixed(1) + 'km ' + r.yen + '円' + (r.tok ? '（' + esc(r.tok) + '）' : '')).join('＋') +
     (st.runs.length > 1 && st.runs.some(r => r.op === 'metro') && st.runs.some(r => r.op === 'toei') ? '−乗継割引70円' : '') +
     '（IC・おとな／待ち時間と乗換の歩きを含めた目安時間）</div>';
   out.appendChild(sum);
